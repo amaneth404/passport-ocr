@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Passport & ID Card OCR Recognition</title>
+  <style>
+    :root {
+      --blue: #1A56A0;
+      --blue-light: #e8f0fb;
+      --blue-mid: #4a7fc1;
+      --green: #1a8a4a;
+      --green-light: #e8f7ee;
+      --orange: #c85a00;
+      --orange-light: #fff3e8;
+      --gray: #444;
+      --lgray: #888;
+      --border: #dde3ec;
+      --bg: #f4f6fb;
+      --white: #fff;
+      --radius: 10px;
+      --shadow: 0 2px 12px rgba(26,86,160,0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--gray);
+      min-height: 100vh;
+    }
+
+    /* HEADER */
+    header {
+      background: var(--blue);
+      color: white;
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    header .icon { font-size: 32px; }
+    header h1 { font-size: 20px; font-weight: 700; letter-spacing: 0.3px; }
+    header p { font-size: 13px; opacity: 0.8; margin-top: 2px; }
+    header .badge {
+      margin-left: auto;
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 20px;
+      padding: 4px 14px;
+      font-size: 12px;
+    }
+
+    /* LAYOUT */
+    .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+    /* PIPELINE BANNER */
+    .pipeline {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 24px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow);
+    }
+    .pipeline h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--lgray); margin-bottom: 12px; }
+    .pipeline-steps {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      flex-wrap: wrap;
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--blue-light);
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--blue);
+    }
+    .step .num {
+      width: 20px; height: 20px;
+      background: var(--blue);
+      color: white;
+      border-radius: 50%;
+      font-size: 11px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700;
+    }
+    .arrow { color: var(--lgray); font-size: 16px; padding: 0 6px; }
+
+    /* UPLOAD ZONE */
+    .upload-zone {
+      border: 2.5px dashed var(--blue-mid);
+      border-radius: var(--radius);
+      background: white;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: var(--shadow);
+      margin-bottom: 28px;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.drag { border-color: var(--blue); background: var(--blue-light); }
+    .upload-zone .upload-icon { font-size: 48px; margin-bottom: 12px; }
+    .upload-zone h2 { font-size: 18px; color: var(--blue); margin-bottom: 6px; }
+    .upload-zone p { font-size: 13px; color: var(--lgray); }
+    .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+
+    .btn {
+      background: var(--blue);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 32px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn:hover { background: #1345800; }
+    .btn:disabled { background: var(--lgray); cursor: not-allowed; }
+
+    /* LOADING */
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 48px;
+      background: white;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 28px;
+    }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid var(--border);
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-steps { font-size: 13px; color: var(--lgray); margin-top: 8px; }
+
+    /* RESULTS */
+    .results { display: none; }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 700px) { .results-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 14px 20px;
+      background: var(--blue);
+      color: white;
+      font-weight: 600;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-body { padding: 20px; }
+
+    /* FIELDS */
+    .field-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .field-row:last-child { border-bottom: none; }
+    .field-label { font-size: 12px; color: var(--lgray); text-transform: uppercase; letter-spacing: 0.5px; min-width: 120px; }
+    .field-value { font-size: 14px; font-weight: 600; color: var(--gray); text-align: right; }
+    .field-value.found { color: var(--green); }
+    .field-value.not-found { color: var(--lgray); font-weight: 400; font-style: italic; }
+
+    .confidence-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .confidence-high { background: var(--green-light); color: var(--green); }
+    .confidence-medium { background: var(--orange-light); color: var(--orange); }
+    .confidence-low { background: #f5f5f5; color: var(--lgray); }
+
+    /* PIPELINE STAGES */
+    .stages-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 800px) { .stages-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .stage-item { text-align: center; }
+    .stage-item img {
+      width: 100%;
+      aspect-ratio: 4/3;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .stage-label {
+      font-size: 11px;
+      color: var(--lgray);
+      margin-top: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* RAW TEXT */
+    .raw-text {
+      background: #1e1e2e;
+      color: #cdd6f4;
+      border-radius: 8px;
+      padding: 16px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    /* MRZ */
+    .mrz-line {
+      background: #1e1e2e;
+      color: #a6e3a1;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      letter-spacing: 1px;
+    }
+
+    /* REGION BADGE */
+    .region-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .region-yes { background: var(--green-light); color: var(--green); }
+    .region-no { background: var(--orange-light); color: var(--orange); }
+
+    /* ERROR */
+    .error-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: var(--radius);
+      padding: 20px;
+      color: #b91c1c;
+      display: none;
+      margin-bottom: 20px;
+    }
+
+    /* FOOTER */
+    footer {
+      text-align: center;
+      padding: 24px;
+      font-size: 12px;
+      color: var(--lgray);
+      border-top: 1px solid var(--border);
+      margin-top: 40px;
+    }
+    footer a { color: var(--blue); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="icon">🛂</div>
+  <div>
+    <h1>Passport & ID Card OCR Recognition</h1>
+    <p>Computer Vision pipeline for degraded identity document extraction</p>
+  </div>
+  <div class="badge">Undergraduate Thesis Project</div>
+</header>
+
+<div class="container">
+
+  <!-- Pipeline overview -->
+  <div class="pipeline">
+    <h3>Processing Pipeline</h3>
+    <div class="pipeline-steps">
+      <div class="step"><span class="num">1</span> Upload Image</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">2</span> Denoise + Enhance</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">3</span> Binarise</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">4</span> Contour Detection</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">5</span> Tesseract OCR</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">6</span> Field Extraction</div>
+    </div>
+  </div>
+
+  <!-- Upload zone -->
+  <div class="upload-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="image/*" />
+    <div class="upload-icon">📄</div>
+    <h2>Drop a passport or ID card image here</h2>
+    <p>Supports PNG, JPG, JPEG, BMP, TIFF — works on degraded, worn, or low-quality scans</p>
+    <br/>
+    <button class="btn" onclick="document.getElementById('fileInput').click(); event.stopPropagation()">
+      📂 Choose Image
+    </button>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <div style="font-size:16px; font-weight:600; color:var(--blue)">Processing document...</div>
+    <div class="loading-steps" id="loadingStep">Running preprocessing pipeline</div>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Results -->
+  <div class="results" id="results">
+
+    <div class="results-grid">
+
+      <!-- Extracted Fields -->
+      <div class="card">
+        <div class="card-header">📋 Extracted Fields</div>
+        <div class="card-body">
+          <div id="regionBadge"></div>
+          <div id="fieldsList"></div>
+        </div>
+      </div>
+
+      <!-- MRZ + Raw Text -->
+      <div class="card">
+        <div class="card-header">🔍 OCR Output</div>
+        <div class="card-body">
+          <div id="mrzSection"></div>
+          <div style="font-size:12px; color:var(--lgray); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; margin-top:16px;">Raw OCR Text</div>
+          <div class="raw-text" id="rawText"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Pipeline stages -->
+    <div class="card">
+      <div class="card-header">🔬 Preprocessing Pipeline Stages</div>
+      <div class="card-body">
+        <div class="stages-grid" id="stagesGrid"></div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<footer>
+  Built by <strong>Amanuel Afwerki</strong> · Undergraduate Thesis Research ·
+  <a href="https://github.com/amaneth404" target="_blank">github.com/amaneth404</a>
+</footer>
+
+<script>
+const fileInput = document.getElementById('fileInput');
+const dropZone = document.getElementById('dropZone');
+const loading = document.getElementById('loading');
+const results = document.getElementById('results');
+const errorBox = document.getElementById('errorBox');
+const loadingStep = document.getElementById('loadingStep');
+
+const loadingMessages = [
+  "Running preprocessing pipeline...",
+  "Applying bilateral filter and CLAHE enhancement...",
+  "Running adaptive binarisation...",
+  "Detecting document contours...",
+  "Running Tesseract OCR...",
+  "Parsing identity fields..."
+];
+
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) processFile(e.target.files[0]);
+});
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag');
+  if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+});
+
+async function processFile(file) {
+  errorBox.style.display = 'none';
+  results.style.display = 'none';
+  loading.style.display = 'block';
+
+  // Cycle loading messages
+  let msgIdx = 0;
+  const msgInterval = setInterval(() => {
+    loadingStep.textContent = loadingMessages[msgIdx % loadingMessages.length];
+    msgIdx++;
+  }, 900);
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch('/process', { method: 'POST', body: formData });
+    const data = await res.json();
+    clearInterval(msgInterval);
+    loading.style.display = 'none';
+
+    if (data.error) {
+      showError(data.error);
+      return;
+    }
+
+    renderResults(data);
+  } catch (err) {
+    clearInterval(msgInterval);
+    loading.style.display = 'none';
+    showError('Failed to process image. Please try again.');
+  }
+}
+
+function showError(msg) {
+  errorBox.textContent = '⚠️ ' + msg;
+  errorBox.style.display = 'block';
+}
+
+function renderResults(data) {
+  const { fields, stage_images, region_detected, raw_text } = data;
+
+  // Region badge
+  const regionBadge = document.getElementById('regionBadge');
+  regionBadge.innerHTML = region_detected
+    ? '<div class="region-badge region-yes">✓ Document region detected</div>'
+    : '<div class="region-badge region-no">⚠ No clear document boundary — using full image</div>';
+
+  // Fields
+  const fieldDefs = [
+    { key: 'name',            label: 'Full Name' },
+    { key: 'document_number', label: 'Document No.' },
+    { key: 'date_of_birth',   label: 'Date of Birth' },
+    { key: 'expiry_date',     label: 'Expiry Date' },
+    { key: 'nationality',     label: 'Nationality' },
+  ];
+
+  const confClass = `confidence-${fields.confidence || 'low'}`;
+  let html = `<div style="margin-bottom:14px">
+    <span style="font-size:12px;color:var(--lgray)">Extraction confidence: </span>
+    <span class="confidence-badge ${confClass}">${(fields.confidence || 'low').toUpperCase()}</span>
+  </div>`;
+
+  for (const f of fieldDefs) {
+    const val = fields[f.key];
+    html += `<div class="field-row">
+      <span class="field-label">${f.label}</span>
+      <span class="field-value ${val ? 'found' : 'not-found'}">${val || 'Not detected'}</span>
+    </div>`;
+  }
+  document.getElementById('fieldsList').innerHTML = html;
+
+  // MRZ
+  const mrzSection = document.getElementById('mrzSection');
+  if (fields.mrz_lines && fields.mrz_lines.length > 0) {
+    let mrzHtml = '<div style="font-size:12px;color:var(--lgray);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px">MRZ Lines Detected</div>';
+    fields.mrz_lines.forEach(l => {
+      mrzHtml += `<div class="mrz-line">${l}</div>`;
+    });
+    mrzSection.innerHTML = mrzHtml;
+  } else {
+    mrzSection.innerHTML = '<div style="font-size:12px;color:var(--lgray);font-style:italic">No MRZ zone detected — using visual field parsing</div>';
+  }
+
+  // Raw text
+  document.getElementById('rawText').textContent = raw_text || '(no text extracted)';
+
+  // Stage images
+  const stageLabels = {
+    original:  'Original',
+    grayscale: 'Grayscale',
+    enhanced:  'CLAHE Enhanced',
+    binarised: 'Binarised',
+    extracted: 'Doc Region',
+  };
+  let stagesHtml = '';
+  for (const [key, label] of Object.entries(stageLabels)) {
+    if (stage_images[key]) {
+      stagesHtml += `<div class="stage-item">
+        <img src="data:image/jpeg;base64,${stage_images[key]}" alt="${label}" />
+        <div class="stage-label">${label}</div>
+      </div>`;
+    }
+  }
+  document.getElementById('stagesGrid').innerHTML = stagesHtml;
+
+  results.style.display = 'block';
+  results.scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+
+</body>
+</html>
